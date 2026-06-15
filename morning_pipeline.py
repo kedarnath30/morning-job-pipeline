@@ -1,0 +1,133 @@
+"""
+Kedar Morning Job Pipeline - runs daily at 9am
+Scrapes LinkedIn, filters with Claude, pushes to Notion
+Notion DB: 58fab24f-e7eb-4fdf-aa2a-f5ab29e9f43e
+"""
+
+import os
+import json
+import time
+from datetime import datetime
+from apify_client import ApifyClient
+import anthropic
+from notion_client import Client as NotionClient
+
+APIFY_API_TOKEN   = os.environ["APIFY_API_TOKEN"]
+ANTHROPIC_API_KEY = os.environ["ANTHROPIC_API_KEY"]
+NOTION_TOKEN      = os.environ["NOTION_TOKEN"]
+NOTION_DB_ID      = "58fab24f-e7eb-4fdf-aa2a-f5ab29e9f43e"
+
+apify  = ApifyClient(APIFY_API_TOKEN)
+claude = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+notion = NotionClient(auth=NOTION_TOKEN)
+
+SEARCH_URLS = [
+    "https://www.linkedin.com/jobs/search/?keywords=Implementation+Specialist&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
+    "https://www.linkedin.com/jobs/search/?keywords=Solutions+Engineer&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
+    "https://www.linkedin.com/jobs/search/?keywords=Technical+Implementation+Consultant&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
+    "https://www.linkedin.com/jobs/search/?keywords=Business+Systems+Analyst&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
+    "https://www.linkedin.com/jobs/search/?keywords=Junior+Data+Analyst&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
+]
+
+SYSTEM_PROMPT = """
+You are a job filter for Kedarnath Pandiri, F-1 OPT student (STEM-eligible).
+Profile: M.S. IT Management Webster University GPA 3.53, QA Intern Cognizant 6mo,
+built AnalyticDashAI (Streamlit+Claude API live), built Bittu (React Native iOS AI),
+skills: Python SQL Power BI Streamlit Azure Snowflake Claude API Selenium.
+Target roles: Implementation Specialist, Solutions Engineer, BSA, Junior Data Analyst.
+Min salary $65k/yr or $30/hr W2. Requires H-1B sponsorship. Under 2 yrs experience.
+
+Return ONLY valid JSON no other text:
+{
+  "verdict": "APPLY or CONSIDER or SKIP",
+  "fit_score": "Strong or Good or Stretch",
+  "h1b_sponsor": "Confirmed or Check or No",
+  "salary_range": "salary string or Not Listed",
+  "verdict_reason": "one sentence",
+  "outreach_draft": "2-3 sentence LinkedIn DM as Kedar first person direct confident",
+  "notes": "flags or empty string"
+}
+Confirmed=explicit sponsor or known large H1B company. No=explicitly no sponsorship. Check=unclear.
+APPLY=all checks pass. CONSIDER=2 of 3 pass. SKIP=no sponsor or salary too low or 3+ yrs exp required.
+"""
+
+def scrape_jobs():
+    print("Scraping LinkedIn jobs posted in last 24 hours...")
+    run = apify.actor("curious_coder/linkedin-jobs-scraper").call(run_input={
+        "urls": SEARCH_URLS, "count": 50, "scrapeCompany": False,
+    })
+    jobs = list(apify.dataset(run["defaultDatasetId"]).iterate_items())
+    print(f"Scraped {len(jobs)} jobs")
+    return jobs
+
+
+def filter_job(job):
+    jt = f"Company: {job.get('companyName','')}\nTitle: {job.get('title','')}\nLocation: {job.get('location','')}\nPosted: {job.get('postedAt','')}\nURL: {job.get('link','')}\nSalary: {job.get('salary','Not listed')}\nSeniority: {job.get('seniorityLevel','')}\nIndustries: {job.get('industries','')}\n\nDescription:\n{job.get('descriptionText','')[:3000]}"
+    try:
+        resp = claude.messages.create(
+            model="claude-sonnet-4-6", max_tokens=800,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": jt}]
+        )
+        raw = resp.content[0].text.strip()
+        if "```" in raw:
+            raw = raw.split("```")[1]
+            if raw.startswith("json"): raw = raw[4:]
+        return json.loads(raw.strip())
+    except Exception as e:
+        print(f"  Filter error: {e}")
+        return None
+
+
+def push_to_notion(job, result):
+    url   = job.get("link", "")
+    today = datetime.now().strftime("%Y-%m-%d")
+    notes = f"{result.get('verdict_reason','')}\n\nOutreach:\n{result.get('outreach_draft','')}"
+    if result.get("notes"): notes += f"\n\nFlags: {result['notes']}"
+    fs_map  = {"Strong": "Strong", "Good": "Good", "Stretch": "Stretch"}
+    h1b_map = {"Confirmed": "Confirmed", "Check": "Check", "No": "No"}
+    notion.pages.create(
+        parent={"database_id": NOTION_DB_ID},
+        properties={
+            "Role":         {"title": [{"text": {"content": job.get("title","")}}]},
+            "Company":      {"rich_text": [{"text": {"content": job.get("companyName","")}}]},
+            "Location":     {"rich_text": [{"text": {"content": job.get("location","")}}]},
+            "Apply Link":   {"url": url if url else None},
+            "Fit Score":    {"select": {"name": fs_map.get(result.get("fit_score","Stretch"),"Stretch")}},
+            "H1B Sponsor":  {"select": {"name": h1b_map.get(result.get("h1b_sponsor","Check"),"Check")}},
+            "Salary Range": {"rich_text": [{"text": {"content": result.get("salary_range","Not Listed")}}]},
+            "Status":       {"select": {"name": "Apply Today"}},
+            "Notes":        {"rich_text": [{"text": {"content": notes[:2000]}}]},
+            "Date Added":   {"date": {"start": today}},
+        }
+    )
+
+
+def run_pipeline():
+    print(f"Morning Job Pipeline - {datetime.now().strftime('%B %d %Y %I:%M %p CT')}")
+    jobs = scrape_jobs()
+    ac = cc = sc = 0
+    for i, job in enumerate(jobs):
+        print(f"[{i+1}/{len(jobs)}] {job.get('title')} @ {job.get('companyName')}")
+        result = filter_job(job)
+        if not result:
+            print("  Error, skipping")
+            continue
+        v = result.get("verdict","SKIP")
+        print(f"  -> {v} | {result.get('fit_score')} | H1B:{result.get('h1b_sponsor')}")
+        if v == "APPLY":
+            push_to_notion(job, result); ac += 1
+            print("  Added to Notion")
+        elif v == "CONSIDER":
+            result["verdict_reason"] = f"[CONSIDER] {result['verdict_reason']}"
+            push_to_notion(job, result); cc += 1
+            print("  Added to Notion (review first)")
+        else:
+            sc += 1
+        time.sleep(0.8)
+    print(f"Done: APPLY={ac} CONSIDER={cc} SKIP={sc}")
+    print("Notion: https://app.notion.com/p/8ddf3af6dbde4e7185481292060bd211")
+
+
+if __name__ == "__main__":
+    run_pipeline()
