@@ -32,24 +32,38 @@ SEARCH_URLS = [
 SYSTEM_PROMPT = """
 You are a job filter for Kedarnath Pandiri, F-1 OPT student (STEM-eligible).
 Profile: M.S. IT Management Webster University GPA 3.53, QA Intern Cognizant 6mo,
-built AnalyticDashAI (Streamlit+Claude API live), built Bittu (React Native iOS AI),
-skills: Python SQL Power BI Streamlit Azure Snowflake Claude API Selenium.
-Target roles: Implementation Specialist, Solutions Engineer, BSA, Junior Data Analyst.
-Min salary $65k/yr or $30/hr W2. Requires H-1B sponsorship. Under 2 yrs experience.
+built AnalyticDashAI (Streamlit+Claude API live at dashai-app.streamlit.app),
+built Bittu (React Native iOS AI). Skills: Python SQL Power BI Streamlit Azure
+Snowflake Claude API Selenium. Target: Implementation Specialist, Solutions Engineer,
+BSA, Junior Data Analyst. Min $65k/yr or $30/hr W2. Needs H-1B sponsorship. Under 2 yrs exp.
 
-Return ONLY valid JSON no other text:
+Return ONLY valid JSON, no other text:
 {
   "verdict": "APPLY or CONSIDER or SKIP",
   "fit_score": "Strong or Good or Stretch",
   "h1b_sponsor": "Confirmed or Check or No",
   "salary_range": "salary string or Not Listed",
   "verdict_reason": "one sentence",
-  "outreach_draft": "2-3 sentence LinkedIn DM as Kedar first person direct confident",
-  "notes": "flags or empty string"
+  "outreach_draft": "2-3 sentence LinkedIn DM as Kedar first person direct",
+  "notes": "any flags or empty string"
 }
-Confirmed=explicit sponsor or known large H1B company. No=explicitly no sponsorship. Check=unclear.
-APPLY=all checks pass. CONSIDER=2 of 3 pass. SKIP=no sponsor or salary too low or 3+ yrs exp required.
+Confirmed=explicit sponsor or known large H1B company (SAP Oracle Salesforce Workday ServiceNow Epic Honeywell Medtronic Abbott Siemens GE etc).
+No=explicitly states no sponsorship. Check=unclear.
+APPLY=all checks pass. CONSIDER=2/3 pass. SKIP=no sponsor or salary too low or needs 3+ yrs.
 """
+
+# Notion select option labels must match exactly
+FIT_MAP = {
+    "Strong":  "\U0001f525 Strong",
+    "Good":    "\u2705 Good",
+    "Stretch": "\u26a0\ufe0f Stretch",
+}
+H1B_MAP = {
+    "Confirmed": "\u2705 Confirmed",
+    "Check":     "\u26a0\ufe0f Check",
+    "No":        "\u274c No",
+}
+
 
 def scrape_jobs():
     print("Scraping LinkedIn jobs posted in last 24 hours...")
@@ -62,7 +76,17 @@ def scrape_jobs():
 
 
 def filter_job(job):
-    jt = f"Company: {job.get('companyName','')}\nTitle: {job.get('title','')}\nLocation: {job.get('location','')}\nPosted: {job.get('postedAt','')}\nURL: {job.get('link','')}\nSalary: {job.get('salary','Not listed')}\nSeniority: {job.get('seniorityLevel','')}\nIndustries: {job.get('industries','')}\n\nDescription:\n{job.get('descriptionText','')[:3000]}"
+    jt = (
+        f"Company: {job.get('companyName','')}\n"
+        f"Title: {job.get('title','')}\n"
+        f"Location: {job.get('location','')}\n"
+        f"Posted: {job.get('postedAt','')}\n"
+        f"URL: {job.get('link','')}\n"
+        f"Salary: {job.get('salary','Not listed')}\n"
+        f"Seniority: {job.get('seniorityLevel','')}\n"
+        f"Industries: {job.get('industries','')}\n\n"
+        f"Description:\n{job.get('descriptionText','')[:3000]}"
+    )
     try:
         resp = claude.messages.create(
             model="claude-sonnet-4-6", max_tokens=800,
@@ -84,8 +108,10 @@ def push_to_notion(job, result):
     today = datetime.now().strftime("%Y-%m-%d")
     notes = f"{result.get('verdict_reason','')}\n\nOutreach:\n{result.get('outreach_draft','')}"
     if result.get("notes"): notes += f"\n\nFlags: {result['notes']}"
-    fs_map  = {"Strong": "Strong", "Good": "Good", "Stretch": "Stretch"}
-    h1b_map = {"Confirmed": "Confirmed", "Check": "Check", "No": "No"}
+
+    fit  = FIT_MAP.get(result.get("fit_score","Stretch"), "\u26a0\ufe0f Stretch")
+    h1b  = H1B_MAP.get(result.get("h1b_sponsor","Check"), "\u26a0\ufe0f Check")
+
     notion.pages.create(
         parent={"database_id": NOTION_DB_ID},
         properties={
@@ -93,8 +119,8 @@ def push_to_notion(job, result):
             "Company":      {"rich_text": [{"text": {"content": job.get("companyName","")}}]},
             "Location":     {"rich_text": [{"text": {"content": job.get("location","")}}]},
             "Apply Link":   {"url": url if url else None},
-            "Fit Score":    {"select": {"name": fs_map.get(result.get("fit_score","Stretch"),"Stretch")}},
-            "H1B Sponsor":  {"select": {"name": h1b_map.get(result.get("h1b_sponsor","Check"),"Check")}},
+            "Fit Score":    {"select": {"name": fit}},
+            "H1B Sponsor":  {"select": {"name": h1b}},
             "Salary Range": {"rich_text": [{"text": {"content": result.get("salary_range","Not Listed")}}]},
             "Status":       {"select": {"name": "Apply Today"}},
             "Notes":        {"rich_text": [{"text": {"content": notes[:2000]}}]},
@@ -105,16 +131,19 @@ def push_to_notion(job, result):
 
 def run_pipeline():
     print(f"Morning Job Pipeline - {datetime.now().strftime('%B %d %Y %I:%M %p CT')}")
+    print("=" * 60)
     jobs = scrape_jobs()
     ac = cc = sc = 0
+
     for i, job in enumerate(jobs):
         print(f"[{i+1}/{len(jobs)}] {job.get('title')} @ {job.get('companyName')}")
         result = filter_job(job)
         if not result:
-            print("  Error, skipping")
-            continue
+            print("  Error, skipping"); continue
+
         v = result.get("verdict","SKIP")
         print(f"  -> {v} | {result.get('fit_score')} | H1B:{result.get('h1b_sponsor')}")
+
         if v == "APPLY":
             push_to_notion(job, result); ac += 1
             print("  Added to Notion")
@@ -125,7 +154,8 @@ def run_pipeline():
         else:
             sc += 1
         time.sleep(0.8)
-    print(f"Done: APPLY={ac} CONSIDER={cc} SKIP={sc}")
+
+    print(f"\nDone: APPLY={ac} CONSIDER={cc} SKIP={sc}")
     print("Notion: https://app.notion.com/p/8ddf3af6dbde4e7185481292060bd211")
 
 
