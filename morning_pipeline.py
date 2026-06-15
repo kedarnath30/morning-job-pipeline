@@ -70,7 +70,8 @@ def scrape_jobs():
     run = apify.actor("curious_coder/linkedin-jobs-scraper").call(run_input={
         "urls": SEARCH_URLS, "count": 50, "scrapeCompany": False,
     })
-    jobs = list(apify.dataset(run["defaultDatasetId"]).iterate_items())
+    dataset_id = run.default_dataset_id
+    jobs = list(apify.dataset(dataset_id).iterate_items())
     print(f"Scraped {len(jobs)} jobs")
     return jobs
 
