@@ -1,7 +1,7 @@
 """
 Kedar Morning Job Pipeline - runs daily at 9am
-Scrapes LinkedIn, filters with Claude, pushes to Notion
-Notion DB: 58fab24f-e7eb-4fdf-aa2a-f5ab29e9f43e
+Scrapes LinkedIn, filters with Claude, phushes to Notion
+Notion DB: 8ddf3af6-dbde-4e71-8548-1292060bd211
 """
 
 import os
@@ -15,7 +15,7 @@ from notion_client import Client as NotionClient
 APIFY_API_TOKEN   = os.environ["APIFY_API_TOKEN"]
 ANTHROPIC_API_KEY = os.environ["ANTHROPIC_API_KEY"]
 NOTION_TOKEN      = os.environ["NOTION_TOKEN"]
-NOTION_DB_ID      = "58fab24f-e7eb-4fdf-aa2a-f5ab29e9f43e"
+NOTION_DB_ID      = "8ddf3af6-dbde-4e71-8548-1292060bd211"
 
 apify  = ApifyClient(APIFY_API_TOKEN)
 claude = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
