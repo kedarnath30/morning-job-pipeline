@@ -32,7 +32,7 @@ Certifications: DP-900 (Azure Data Fundamentals) | PL-300 in progress | SnowPro 
 
 PROJECTS
 AnalyticDashAI (Live: dashai-app.streamlit.app | github.com/kedarnath30/mcp-data-server)
-- Built a Streamlit + Claude API dashboard tool for non-technical users to upload CSV/Excel and query data in plain English
+- AI-powered SaaS platform using Claude API, FastAPI, Next.js, Supabase, Stripe — enables non-technical users to query business data in plain English across 40+ visualization types
 - Implemented 40+ chart types, PDF/PPT export, save/load sessions, data quality validation, and role-based templates
 - Supports multi-sheet Excel, natural language querying via Claude API, and automated chart recommendations
 - Target market: B2B SMBs replacing manual BI workflows; competing with Polymer Search and Vizly.ai
@@ -41,6 +41,12 @@ Bittu — Voice AI Assistant (github.com/kedarnath30/bittu)
 - Built React Native iOS app with OpenAI Whisper STT, Claude API reasoning, ElevenLabs TTS, and "Hey Bittu" wake word
 - Implemented persistent memory, Siri-style dark UI, and real-time voice conversation loop
 - Built toward Apple WWDC Swift Student Challenge submission
+
+AWS Startup Health Check — AI tool scanning AWS accounts for security risks, cost waste, and operational gaps; 9 automated checks, Claude-generated plain-English remediation report
+
+Notion Job Tracker MCP Server — Production MCP server exposing Notion database as Claude-callable tools, tested live against 77 real records
+
+Morning Job Intelligence Pipeline — Automated daily pipeline using GitHub Actions, Apify, Claude API to scrape and filter job leads into Notion
 
 EXPERIENCE
 QA Engineer Intern — Cognizant, Chennai (Feb 2022 – Jul 2022)
@@ -58,20 +64,38 @@ Other: Notion, GitHub Actions, Apify, REST APIs
 """
 
 SEARCH_URLS = [
-    "https://www.linkedin.com/jobs/search/?keywords=Implementation+Specialist&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
-    "https://www.linkedin.com/jobs/search/?keywords=Solutions+Engineer&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
-    "https://www.linkedin.com/jobs/search/?keywords=Technical+Implementation+Consultant&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
-    "https://www.linkedin.com/jobs/search/?keywords=Business+Systems+Analyst&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
-    "https://www.linkedin.com/jobs/search/?keywords=Junior+Data+Analyst&location=United+States&f_TPR=r86400&f_JT=F&position=1&pageNum=0",
+    "https://www.linkedin.com/jobs/search/?keywords=AI+Implementation+Specialist&location=United+States&f_TPR=r86400&f_JT=F",
+    "https://www.linkedin.com/jobs/search/?keywords=AI+Transformation+Specialist&location=United+States&f_TPR=r86400&f_JT=F",
+    "https://www.linkedin.com/jobs/search/?keywords=Implementation+Specialist&location=United+States&f_TPR=r86400&f_JT=F",
+    "https://www.linkedin.com/jobs/search/?keywords=Solutions+Engineer+AI&location=United+States&f_TPR=r86400&f_JT=F",
+    "https://www.linkedin.com/jobs/search/?keywords=Business+Systems+Analyst+AI&location=United+States&f_TPR=r86400&f_JT=F",
 ]
 
 FILTER_PROMPT = """
-You are a job filter for Kedarnath Pandiri, F-1 OPT student (STEM-eligible).
-Profile: M.S. IT Management Webster University GPA 3.53, QA Intern Cognizant 6mo,
-built AnalyticDashAI (Streamlit+Claude API live at dashai-app.streamlit.app),
-built Bittu (React Native iOS AI). Skills: Python SQL Power BI Streamlit Azure
-Snowflake Claude API Selenium. Target: Implementation Specialist, Solutions Engineer,
-BSA, Junior Data Analyst. Min $65k/yr or $30/hr W2. Needs H-1B sponsorship. Under 2 yrs exp.
+You are a strict job filter for Kedarnath Pandiri, F-1 OPT student
+(STEM-eligible, deadline Sep 16 2026).
+Profile: M.S. IT Management Webster University GPA 3.53, QA Intern
+Cognizant 6mo, built AnalyticDashAI (Claude API SaaS), Notion MCP Server,
+AWS Startup Health Check, Morning Job Pipeline (GitHub Actions + Claude API).
+Skills: Python FastAPI SQL Tableau Excel Claude API AWS GitHub Actions Selenium.
+Target roles: AI Implementation, Solutions Engineer, BSA, Implementation
+Specialist, AI Transformation.
+Min $65k/yr. Needs H-1B sponsorship. Under 2 yrs exp preferred.
+
+H1B SPONSORSHIP RULES (be strict):
+- Confirmed = JD explicitly says "will sponsor" OR "visa sponsorship available"
+  OR company is a known IT services firm that ALWAYS sponsors
+  (Infosys, TCS, Cognizant, Wipro, HCL, Deloitte, Accenture, IBM, Capgemini)
+- No = JD says "no sponsorship", "must be authorized", "citizens/GC only",
+  "no visa support", "ITAR", "US citizen required"
+- Check = everything else including large companies like Salesforce, Oracle,
+  SAP etc — these sponsor sometimes but not always
+
+VERDICT RULES (be strict):
+- APPLY = Confirmed H1B + Strong/Good fit + salary ok or not listed
+- CONSIDER = Check H1B + Good fit + salary ok or not listed
+- SKIP = No H1B sponsorship OR salary explicitly below $65k OR requires 3+
+  years exp OR staffing agency/C2C/W2 only contract OR ITAR required
 
 Return ONLY valid JSON, no other text:
 {
@@ -83,9 +107,6 @@ Return ONLY valid JSON, no other text:
   "outreach_draft": "2-3 sentence LinkedIn DM as Kedar first person direct",
   "notes": "any flags or empty string"
 }
-Confirmed=explicit sponsor or known large H1B company (SAP Oracle Salesforce Workday ServiceNow Epic Honeywell Medtronic Abbott Siemens GE etc).
-No=explicitly states no sponsorship. Check=unclear.
-APPLY=all checks pass. CONSIDER=2/3 pass. SKIP=no sponsor or salary too low or needs 3+ yrs.
 """
 
 TAILOR_PROMPT = """
